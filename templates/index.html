@@ -1,0 +1,283 @@
+<!DOCTYPE html>
+<html>
+<head>
+    <title>AI Pickleball Coach</title>
+    <style>
+        body {
+            font-family: Arial, sans-serif;
+            background: linear-gradient(135deg, #1e3c72, #2a5298);
+            color: white;
+            display: flex;
+            justify-content: center;
+            align-items: center;
+            min-height: 100vh;
+            margin: 0;
+        }
+
+        .card {
+            background: white;
+            color: #333;
+            padding: 40px;
+            border-radius: 20px;
+            width: 500px;
+            box-shadow: 0 10px 30px rgba(0,0,0,0.3);
+            text-align: center;
+        }
+
+        h1 { margin-top: 0; }
+
+        input[type="file"] {
+            margin: 20px 0;
+        }
+
+        button {
+            padding: 10px 20px;
+            background: #2a5298;
+            color: white;
+            border: none;
+            border-radius: 8px;
+            cursor: pointer;
+        }
+
+        button:hover {
+            background: #1e3c72;
+        }
+
+        #loadingSection {
+            display: none;
+            margin-top: 20px;
+        }
+
+        .spinner {
+            border: 5px solid #eee;
+            border-top: 5px solid #2a5298;
+            border-radius: 50%;
+            width: 40px;
+            height: 40px;
+            animation: spin 1s linear infinite;
+            margin: auto;
+        }
+
+        @keyframes spin {
+            100% { transform: rotate(360deg); }
+        }
+
+        .results {
+            margin-top: 30px;
+            text-align: left;
+        }
+
+        .score-circle {
+            width: 120px;
+            height: 120px;
+            border-radius: 50%;
+            border: 10px solid #2a5298;
+            display: flex;
+            align-items: center;
+            justify-content: center;
+            font-size: 32px;
+            font-weight: bold;
+            margin: 20px auto;
+        }
+
+        /* .metric-bar {
+            background: #eee;
+            border-radius: 10px;
+            overflow: hidden;
+            margin: 10px 0;
+        }
+
+        .metric-fill {
+            height: 10px;
+            background: #2a5298;
+            width: 0;
+            transition: width 1s ease-in-out;
+        } */
+
+        .metric-bar {
+            background: #e0e0e0;
+            border-radius: 8px;
+            overflow: hidden;
+            height: 18px;
+            width: 100%;
+            margin-bottom: 15px;
+        }
+
+        .metric-fill {
+            background: #4CAF50;
+            height: 100%;
+            width: 0%;
+            transition: width 1s ease-in-out;
+        }
+        .strengths li { color: green; }
+        .improvements li { color: red; }
+
+        ul {
+            padding-left: 20px;
+        }
+    </style>
+</head>
+<body>
+
+<div class="card">
+    <h1>AI Pickleball Coach</h1>
+    <p>Upload your swing. Get pro-level feedback.</p>
+
+    <form id="uploadForm">
+        <input type="file" name="file" required>
+        <br>
+        <button type="submit">Analyze Swing</button>
+        
+         <!-- <button type="button" onclick="window.location.href='/create-checkout-session'">
+            Upgrade to Pro
+        </button> -->
+        <!-- Subscription / Upgrade button -->
+        <!-- <button type="button" id="upgradeBtn">Upgrade to Pro</button> -->
+    </form>
+
+    <!-- Upgrade Section -->
+    <div id="upgradeSection" style="display:none;">
+        <p>Upgrade to Pro to unlock unlimited swing analysis.</p>
+        <button id="upgradeBtn">Upgrade to Pro</button>
+    </div>
+
+    <div id="loadingSection">
+        <div class="spinner"></div>
+        <p>Analyzing your game...</p>
+    </div>
+
+    <div id="resultsContainer"></div>
+    <!-- <div id="metricsContainer" style="margin-top: 20px;"></div> -->
+</div>
+
+<script>
+const form = document.getElementById("uploadForm");
+const loadingSection = document.getElementById("loadingSection");
+const resultsContainer = document.getElementById("resultsContainer");
+//const metricsContainer = document.getElementById("metricsContainer");
+
+form.addEventListener("submit", async (e) => {
+    e.preventDefault();
+
+    resultsContainer.innerHTML = "";
+    loadingSection.style.display = "block";
+
+    const formData = new FormData(form);
+
+    try {
+        const response = await fetch("/analyze", {
+            method: "POST",
+            body: formData
+        });
+
+        const data = await response.json();
+        loadingSection.style.display = "none";
+
+        displayResults(data);
+
+    } catch (error) {
+        loadingSection.style.display = "none";
+        alert("Analysis failed");
+        console.error(error);
+    }
+});
+
+function displayResults(result) {
+
+    animateMetricBars();
+    resultsContainer.innerHTML = `
+        <div class="results">
+            <div class="score-circle">${result.overall_score}</div>
+
+            <h3>Strengths</h3>
+            <ul class="strengths">
+                ${result.strengths.map(s => `<li>${s}</li>`).join("")}
+            </ul>
+
+            <h3>Areas to Improve</h3>
+            <ul class="improvements">
+                ${result.improvements.map(i => `<li>${i}</li>`).join("")}
+            </ul>
+
+            <h3>Recommended Drills</h3>
+            <ul>
+                ${result.drills.map(d => `<li>${d}</li>`).join("")}
+            </ul>
+
+            <h3>Kinetic Chain Insights</h3>
+            <ul>
+                ${result.kinetic_chain.energy_leak_point ? `<li>Energy Leak Point: ${result.kinetic_chain.energy_leak_point}</li>` : ""}
+                ${result.kinetic_chain.hip_shoulder_separation ? `<li>Hip-Shoulder Separation: ${result.kinetic_chain.hip_shoulder_separation}</li>` : ""}
+            </ul>
+
+            <h3>Metrics</h3>
+            ${metricBar("Average Knee Angle", result.metrics.avg_knee_angle_deg)}
+            ${metricBar("Knee Angle Std", result.metrics.knee_angle_std)}
+            ${metricBar("Knee Range of Motion", result.metrics.knee_rom)}
+            ${metricBar("Average Torso Angle", result.metrics.avg_torso_angle_deg)}
+            ${metricBar("Torso Angle Standard Deviation", result.metrics.torso_angle_std)}
+            ${metricBar("Torso Range of Motion", result.metrics.torso_rom)}
+            ${metricBar("Balance Score", result.metrics.balance_score)}
+            ${metricBar("Stability Index", result.metrics.stability_index)}
+            ${metricBar("Stability Score", result.metrics.stability_score)}     
+            ${metricBar("Kinetic Chain Score", result.kinetic_chain.sequence_score)}                            
+        </div>
+    `;
+
+    setTimeout(() => {
+        document.querySelectorAll(".metric-fill").forEach(bar => {
+            bar.style.width = bar.dataset.value * 10 + "%";
+        });
+    }, 100);
+}
+ // ${metricBar("Reaction Speed", result.metrics.reaction_speed_score)}
+            // ${metricBar("Explosiveness", result.metrics.explosiveness_score)}
+            // ${metricBar("Swing Consistency", result.metrics.swing_consistency)}
+
+// ${metricBar("Kinetic Chain Energy Leak Point", result.kinetic_chain.energy_leak_point)}
+            // ${metricBar("Hip-Shoulder Separation", result.kinetic_chain.hip_shoulder_separation)}      
+function metricBar(label, value) {
+    return `
+        <p>${label} (${value})</p>
+        <div class="metric-bar">
+            <div class="metric-fill" data-value="${value}"></div>
+        </div>
+    `;
+}
+function animateMetricBars() {
+    const bars = document.querySelectorAll(".metric-fill");
+
+    bars.forEach(bar => {
+        const value = parseFloat(bar.getAttribute("data-value"));
+
+        // If score metric (0–10)
+        let percent = (value / 10) * 100;
+
+        // If angle metric (detect by label containing °)
+        const label = bar.parentElement.previousElementSibling.innerText;
+        if (label.includes("°")) {
+            percent = (value / 180) * 100;
+        }
+
+        bar.style.width = percent + "%";
+    });
+}
+
+// 🔥 MOCK SUBSCRIPTION STATE HERE
+    const subscribed = true; 
+    // Change to true to simulate Pro user
+
+    if (subscribed) {
+        document.getElementById("uploadSection").style.display = "block";
+    } else {
+        document.getElementById("upgradeSection").style.display = "block";
+    }
+
+    // Optional: fake upgrade button behavior
+    document.getElementById("upgradeBtn").addEventListener("click", () => {
+        alert("Stripe integration coming soon 🚀");
+    });
+</script>
+
+</body>
+</html>
